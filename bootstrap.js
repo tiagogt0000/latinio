@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
 const API='https://elektrogilbersserver.tail7c7157.ts.net:8443/api';
-const VERSION='2.35.1';
+const VERSION='2.35.2';
 const ACTIVE='latinio-account-v2';
 const STORAGE_WAIT=5000,WORKER_WAIT=10000;
 const $=id=>document.getElementById(id);
@@ -19,7 +19,7 @@ function unsupported(){return Error('Dieser Browser kann die Offline-App hier ni
 const cancelled=()=>Object.assign(Error('Der vorherige Vorgang wurde beendet.'),{cancelled:true});
 function guard(run){if(run!==operation)throw cancelled();}
 function status(message){$('status').textContent=message;}
-function showPanel(message=''){$('gate-panel').hidden=false;status(message);
+function showPanel(message=''){document.documentElement?.style?.removeProperty('--entry-offset');$('gate-panel').hidden=false;status(message);
  if($('login').hidden){$('heading').textContent='Latinio';$('intro').hidden=true;}
 }
 function showInstall(message){
@@ -27,6 +27,13 @@ function showInstall(message){
  $('online-entry').hidden=true;
  if($('gate-check')){$('gate-panel').hidden=true;status(message);}
  else showPanel(message); // A previous gate document still uses its progress card.
+}
+function carryGateSearch(){
+ if(globalThis.latinioCarryEntry){globalThis.latinioCarryEntry();return;}
+ // A cached gate from before the fade already displays its search at full opacity.
+ if($('gate-check') && $('gate-panel').hidden){
+  try{sessionStorage.setItem('latinio-entry-handoff',JSON.stringify({at:Date.now(),elapsed:1000}));}catch{}
+ }
 }
 function showLogin(message=''){$('login').hidden=false;$('toggle').hidden=false;$('heading').textContent=admin?'Admin-Anmeldung':'Willkommen bei Latinio';$('intro').hidden=false;showPanel(message);}
 function failure(error){
@@ -36,7 +43,7 @@ function failure(error){
   retryTimer=setTimeout(()=>{if(run===operation && !busy && !document.hidden)void start();},retryDelay);
   retryDelay=Math.min(15000,retryDelay*2);
  }
- if(error?.nextVersion){const url=new URL(location.href);if(/^\d+\.\d+\.\d+$/.test(error.nextVersion)&&url.searchParams.get('_gateVersion')!==error.nextVersion){url.searchParams.delete('gate');url.searchParams.set('_gateVersion',error.nextVersion);url.searchParams.delete('offline');status('Die aktuelle App wird geöffnet …');location.replace(url.href);return;}}
+ if(error?.nextVersion){const url=new URL(location.href);if(/^\d+\.\d+\.\d+$/.test(error.nextVersion)&&url.searchParams.get('_gateVersion')!==error.nextVersion){url.searchParams.delete('gate');url.searchParams.set('_gateVersion',error.nextVersion);url.searchParams.delete('offline');status('Die aktuelle App wird geöffnet …');carryGateSearch();location.replace(url.href);return;}}
  const message=error?.message||'Die Verbindung ist gerade nicht verfügbar. Bitte erneut versuchen.';
  if(error?.login){pendingLogin=null;showLogin(message);}else showPanel(message);
  $('retry').hidden=!!error?.login;
@@ -133,7 +140,7 @@ async function findOffline(){
 }
 function probeOffline(){return bounded(findOffline(),STORAGE_WAIT,'Die gespeicherte App konnte gerade nicht geprüft werden.').then(found=>{$('offline').hidden=!found;return found;},()=>false);}
 async function offlineStatus(){const status=await workerMessage('GET_OFFLINE_STATUS');if(status&&typeof status.available==='boolean'){$('offline').hidden=!status.available;return status;}return null;}
-function enterApp(offline=false){const url=new URL(location.href);url.searchParams.delete('gate');url.searchParams.delete('_gateVersion');if(offline)url.searchParams.set('offline','1');else url.searchParams.delete('offline');location.replace(url.href);}
+function enterApp(offline=false){const url=new URL(location.href);url.searchParams.delete('gate');url.searchParams.delete('_gateVersion');if(offline)url.searchParams.set('offline','1');else url.searchParams.delete('offline');carryGateSearch();location.replace(url.href);}
 async function writePackage(token,run,name,onProgress){
  const base=new URL('./',globalThis.registration?.scope || location.href);
  const cache=await bounded(caches.open(name),STORAGE_WAIT,'Die App konnte auf diesem Gerät nicht gespeichert werden.');guard(run);

@@ -1,4 +1,4 @@
-const VERSION='2.35.1';
+const VERSION='2.35.2';
 if(typeof importScripts==='function'){
  importScripts('./bootstrap.js?v='+VERSION);
  if(self.latinioInstallPackage?.version!==VERSION)throw Error('Der Paketinstaller gehört zu einer anderen Version.');
@@ -188,6 +188,13 @@ self.addEventListener('activate',event=>event.waitUntil(bounded((async()=>{
 })()).catch(()=>self.clients.claim())));
 
 async function route(event,url,path){
+ if(/^launch\/(?:dark|light)-[1-9]\d{2,3}x[1-9]\d{2,3}\.png$/.test(path)){
+  const key=local(path),cache=await caches.open('latinio-launch-images'),cached=await cache.match(key);
+  if(cached)return cached;
+  const image=await fetch(key);
+  if(image.ok && image.headers.get('Content-Type')?.split(';')[0]==='image/png')await cache.put(key,image.clone());
+  return image;
+ }
  if(event.request.mode==='navigate'){
   const pin=url.searchParams.has('gate')?await gatePackage():await savedPackage()||await gatePackage();
   if(!pin)return unavailable();
