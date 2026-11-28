@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
 const API='https://elektrogilbersserver.tail7c7157.ts.net:8443/api';
-const VERSION='2.34.0';
+const VERSION='2.35.0';
 const ACTIVE='latinio-account-v2';
 const STORAGE_WAIT=5000,WORKER_WAIT=10000;
 const $=id=>document.getElementById(id);
@@ -24,7 +24,9 @@ function showPanel(message=''){$('gate-panel').hidden=false;status(message);
 }
 function showInstall(message){
  $('login').hidden=true;$('toggle').hidden=true;$('retry').hidden=true;
- $('online-entry').hidden=true;showPanel(message);
+ $('online-entry').hidden=true;
+ if($('gate-check')){$('gate-panel').hidden=true;status(message);}
+ else showPanel(message); // A previous gate document still uses its progress card.
 }
 function showLogin(message=''){$('login').hidden=false;$('toggle').hidden=false;$('heading').textContent=admin?'Admin-Anmeldung':'Willkommen bei Latinio';$('intro').hidden=false;showPanel(message);}
 function failure(error){
