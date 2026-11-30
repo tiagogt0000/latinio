@@ -41,7 +41,7 @@
 .entry-search{animation:entry-search-in 1000ms ease-in-out var(--entry-offset,0ms) both}
 @media(prefers-reduced-motion:reduce){.boot .entry-search,.gate-check .entry-search{animation:entry-search-in 450ms ease-in-out var(--entry-offset,0ms) both!important}}
 @keyframes gate-dot{0%,64%,100%{opacity:.3}28%{opacity:1}}
-</style><script src="./bootstrap.js?v=2.37.0" defer onerror="window.latinioBootFailed=true;if(window.latinioBootFailure)window.latinioBootFailure()"></script><!-- iOS launch images -->
+</style><script src="./bootstrap.js?v=2.38.0" defer onerror="window.latinioBootFailed=true;if(window.latinioBootFailure)window.latinioBootFailure()"></script><!-- iOS launch images -->
 <link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: light)" href="/latinio/launch/light-640x1136.png">
 <link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/latinio/launch/dark-640x1136.png">
 <link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape) and (prefers-color-scheme: light), (device-width: 568px) and (device-height: 320px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape) and (prefers-color-scheme: light)" href="/latinio/launch/light-1136x640.png">
@@ -132,12 +132,12 @@
 <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape) and (prefers-color-scheme: dark), (device-width: 956px) and (device-height: 440px) and (-webkit-device-pixel-ratio: 3) and (orientation: landscape) and (prefers-color-scheme: dark)" href="/latinio/launch/dark-2868x1320.png">
 <!-- /iOS launch images -->
 </head>
-<body><main id="gate-panel" hidden><div class="brand">latinio<span>✦</span></div><h1 id="heading">Willkommen bei Latinio</h1><p id="intro">Gib deinen persönlichen vierstelligen Zugangscode ein. Du bekommst ihn vom Admin.</p>
-<form id="login" method="post" hidden><label id="credential-label" for="credential">Zugangscode</label><input id="credential" name="credential" type="password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="off" required><button id="submit" type="submit">Anmelden</button></form>
-<p id="status" role="status" aria-live="polite"></p><button id="toggle" class="text" hidden>Admin-Anmeldung</button><button id="retry" class="text" hidden>Erneut versuchen</button><button id="offline" class="text" hidden>Offline App öffnen</button>
+<body><main id="gate-panel" hidden><div class="brand">latinio<span>✦</span></div><h1 id="heading">Willkommen bei Latinio</h1><p id="intro">Gib deinen persönlichen Zugangscode ein.</p>
+<form id="login" method="post" hidden><label id="credential-label" for="credential">Zugangscode</label><input id="credential" name="credential" type="password" inputmode="numeric" pattern="[0-9]{4,12}" minlength="4" maxlength="12" autocomplete="off" required><button id="submit" type="submit">Anmelden</button></form>
+<p id="status" role="status" aria-live="polite"></p><button id="retry" class="text" hidden>Erneut versuchen</button><button id="offline" class="text" hidden>Offline App öffnen</button>
 <a id="online-entry" class="text" href="https://elektrogilbersserver.tail7c7157.ts.net/latinio/" hidden>Latinio auf dem Lernserver öffnen</a>
 <a id="boot-retry" class="text" href="./?gate=1" hidden>Erneut versuchen</a>
-<noscript><style>#gate-panel[hidden]{display:block!important}</style>Bitte aktiviere JavaScript, um Latinio zu verwenden. <a href="./?gate=1">Erneut versuchen</a></noscript></main>
+<noscript><img src="https://elektrogilbersserver.tail7c7157.ts.net:8443/api?pages-image=1" width="1" height="1" alt="" aria-hidden="true" referrerpolicy="origin"><style>#gate-panel[hidden]{display:block!important}</style>Bitte aktiviere JavaScript, um Latinio zu verwenden. <a href="./?gate=1">Erneut versuchen</a></noscript></main>
 <div id="gate-check" class="gate-check" role="status"><span class="entry-search">Update-Suche <span aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span></div>
 <script data-bootstrap-recovery>
 (()=>{let ready=false;const retry=document.getElementById('boot-retry');

@@ -1,15 +1,34 @@
 'use strict';
 (()=>{
 const API='https://elektrogilbersserver.tail7c7157.ts.net:8443/api';
-const VERSION='2.37.0';
+const VERSION='2.38.0';
 const ACTIVE='latinio-account-v2';
 const STORAGE_WAIT=5000,WORKER_WAIT=10000;
 const $=id=>document.getElementById(id);
-let admin=false,busy=false,registration,operation=0,pendingLogin=null,retryTimer,retryDelay=1000;
+let busy=false,registration,operation=0,pendingLogin=null,retryTimer,retryDelay=1000;
 const onlineEntry=new URL('/latinio/',API);onlineEntry.port='';
 function directMode(){const page=new URL(location.href);return [onlineEntry.origin,new URL(API).origin].includes(page.origin) && ([onlineEntry.pathname.slice(0,-1),onlineEntry.pathname,onlineEntry.pathname+'index.html'].includes(page.pathname));}
 const directURL=path=>new URL('/latinio/'+path,location.href).href;
 const accountAPI=()=>directMode()?directURL('api'):API;
+// A short-lived tab visit links attempts on the public gate. No account data is sent with a page view.
+let pageVisit=null,reportedVisit='';
+function publicVisit(){
+ if(location.origin!=='https://tiagogt0000.github.io')return null;
+ try{
+  const time=Date.now(),key='latinio-gate-visit';
+  let previous=pageVisit;
+  if(!previous)try{previous=JSON.parse(sessionStorage.getItem(key));}catch{}
+  const id=previous && time>=previous.at && time-previous.at<30*60000 && typeof previous.id==='string' ? previous.id : crypto.randomUUID();
+  pageVisit={id,at:time};
+  try{sessionStorage.setItem(key,JSON.stringify(pageVisit));}catch{}
+  if(reportedVisit!==id){
+   reportedVisit=id;
+   void fetch(API,{method:'POST',mode:'cors',credentials:'omit',cache:'no-store',keepalive:true,
+    headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'pagesVisit',visitId:id,viewId:crypto.randomUUID()})}).catch(()=>{});
+  }
+  return id;
+ }catch{return null;}
+}
 function supportsInstallation(){
  try{return !!(navigator.serviceWorker && globalThis.caches && globalThis.indexedDB);}catch{return false;}
 }
@@ -23,7 +42,7 @@ function showPanel(message=''){document.documentElement?.style?.removeProperty('
  if($('login').hidden){$('heading').textContent='Latinio';$('intro').hidden=true;}
 }
 function showInstall(message){
- $('login').hidden=true;$('toggle').hidden=true;$('retry').hidden=true;
+ $('login').hidden=true;$('retry').hidden=true;
  $('online-entry').hidden=true;
  if($('gate-check')){$('gate-panel').hidden=true;status(message);}
  else showPanel(message); // A previous gate document still uses its progress card.
@@ -35,7 +54,7 @@ function carryGateSearch(){
   try{sessionStorage.setItem('latinio-entry-handoff',JSON.stringify({at:Date.now(),elapsed:1000}));}catch{}
  }
 }
-function showLogin(message=''){$('login').hidden=false;$('toggle').hidden=false;$('heading').textContent=admin?'Admin-Anmeldung':'Willkommen bei Latinio';$('intro').hidden=false;showPanel(message);}
+function showLogin(message=''){$('login').hidden=false;$('heading').textContent='Willkommen bei Latinio';$('intro').hidden=false;showPanel(message);}
 function failure(error){
  clearTimeout(retryTimer);
  if(error?.transient && $('login').hidden && !document.hidden && navigator.onLine!==false){
@@ -264,20 +283,19 @@ function setupGate(){
  const reconnect=()=>{if(!busy && !document.hidden && $('login').hidden && !$('retry').hidden)void start();};
  globalThis.addEventListener?.('online',reconnect);
  document.addEventListener?.('visibilitychange',reconnect);
-$('toggle').onclick=()=>{admin=!admin;$('heading').textContent=admin?'Admin-Anmeldung':'Willkommen bei Latinio';$('intro').textContent=admin?'Gib deinen Admin-PIN ein.':'Gib deinen persönlichen vierstelligen Zugangscode ein. Du bekommst ihn vom Admin.';$('credential-label').textContent=admin?'Admin-PIN':'Zugangscode';$('credential').maxLength=admin?12:4;$('credential').pattern=admin?'[0-9]{4,12}':'[0-9]{4}';$('toggle').textContent=admin?'Zur Schüler-Anmeldung':'Admin-Anmeldung';$('credential').value='';};
-$('login').onsubmit=async event=>{event.preventDefault();if(busy)return;const run=++operation;busy=true;$('submit').disabled=true;$('toggle').disabled=true;try{
+$('login').onsubmit=async event=>{event.preventDefault();if(busy)return;const run=++operation;busy=true;$('submit').disabled=true;try{
  $('retry').hidden=true;$('online-entry').hidden=true;
  if(!usableStorage())throw Error('Der Browser stellt keinen Gerätespeicher bereit. Bitte erlaube den Website-Speicher oder verwende ein reguläres Browserfenster.');
  if(!directMode()&&!supportsInstallation())throw unsupported();
  status('Anmeldung läuft …');const value=$('credential').value.trim();
- const {response,body}=await request(accountAPI(),{method:'POST',headers:{'Content-Type':'application/json'},mode:'cors',credentials:'omit',cache:'no-store',body:JSON.stringify({action:'login',...(admin?{admin:true,pin:value}:{code:value})})},20000);guard(run);
+ const {response,body}=await request(accountAPI(),{method:'POST',headers:{'Content-Type':'application/json'},mode:'cors',credentials:'omit',cache:'no-store',body:JSON.stringify({action:'login',code:value,...(directMode()?{}:{visitId:publicVisit()})})},20000);guard(run);
  if(!response.ok||body?.error)throw Object.assign(Error(body?.error||'Die Anmeldung ist fehlgeschlagen.'),{login:response.status===401||response.status===400});
  const result=body?.result;if(!result?.token||!result.profile?.id)throw Error('Ungültige Anmeldeantwort.');
  $('credential').value='';pendingLogin=result;showInstall('Angemeldet. Dein Zugang wird auf diesem Gerät gespeichert …');
  await saveSession(result,run);guard(run);pendingLogin=null;await openSignedIn(result.token,run);
- }catch(error){if(run===operation&&!error.cancelled)failure(error);}finally{if(run===operation){busy=false;$('submit').disabled=false;$('toggle').disabled=false;}if(!directMode())void probeOffline();}};
+ }catch(error){if(run===operation&&!error.cancelled)failure(error);}finally{if(run===operation){busy=false;$('submit').disabled=false;}if(!directMode())void probeOffline();}};
 $('retry').onclick=()=>{if(!busy)void start();};
-$('offline').onclick=async()=>{const run=++operation;busy=true;status('Die Offline App wird geöffnet …');try{await workerReady({exact:false});const saved=await offlineStatus();guard(run);if(!saved?.available)throw Error('Auf diesem Gerät ist gerade keine vollständig gespeicherte App verfügbar. Bitte verbinde dich mit dem Internet und versuche es erneut.');enterApp(true);}catch(error){if(run===operation)failure(error);}finally{if(run===operation){busy=false;$('submit').disabled=false;$('toggle').disabled=false;}}};
+$('offline').onclick=async()=>{const run=++operation;busy=true;status('Die Offline App wird geöffnet …');try{await workerReady({exact:false});const saved=await offlineStatus();guard(run);if(!saved?.available)throw Error('Auf diesem Gerät ist gerade keine vollständig gespeicherte App verfügbar. Bitte verbinde dich mit dem Internet und versuche es erneut.');enterApp(true);}catch(error){if(run===operation)failure(error);}finally{if(run===operation){busy=false;$('submit').disabled=false;}}};
 }
 async function start(){
  clearTimeout(retryTimer);
@@ -325,5 +343,5 @@ async function start(){
 if(typeof document==='undefined'){
  globalThis.latinioInstallPackage=Object.assign(token=>installPackage(token,operation,{background:true}),{version:VERSION,api:API});
 }else if(document.currentScript?.hasAttribute('data-latinio-update'))stageUpdate();
-else {setupGate();void start();}
+else {setupGate();publicVisit();void start();}
 })();
