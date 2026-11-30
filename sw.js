@@ -1,4 +1,4 @@
-const VERSION='2.38.0';
+const VERSION='2.39.0';
 if(typeof importScripts==='function'){
  importScripts('./bootstrap.js?v='+VERSION);
  if(self.latinioInstallPackage?.version!==VERSION)throw Error('Der Paketinstaller gehört zu einer anderen Version.');
@@ -105,7 +105,10 @@ async function prepareUpdate(token){
  installation=(async()=>{
   if(!await savedPackage({current:true})){
    if(!token || !self.latinioInstallPackage)throw Error('Die neue Version benötigt eine aktive Anmeldung.');
-   await self.latinioInstallPackage(token);
+   const clients=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+   await self.latinioInstallPackage(token,(done,total)=>{
+    for(const client of clients)client.postMessage({type:'UPDATE_PROGRESS',version:VERSION,fraction:done/total});
+   });
    if(!await savedPackage({current:true}))throw Error('Die neue Version wurde nicht vollständig gespeichert.');
   }
   installed=true;

@@ -37,11 +37,17 @@
 #gate-panel:not([hidden])~.gate-check{display:none}
 .gate-check i{font-style:normal;display:inline-block}
 @media(prefers-reduced-motion:no-preference){.gate-check i{animation:gate-dot 960ms ease-in-out var(--entry-offset,0ms) infinite}.gate-check i:nth-child(2){animation-delay:calc(var(--entry-offset,0ms) + 140ms)}.gate-check i:nth-child(3){animation-delay:calc(var(--entry-offset,0ms) + 280ms)}}
+
+    [data-install-track]{display:none;width:7.8rem;height:5px;border-radius:20px;overflow:hidden;background:color-mix(in srgb,currentColor 28%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 35%,transparent)}
+    [data-install-track] b{display:block;width:100%;height:100%;border-radius:inherit;background:#fff;transform:scaleX(0);transform-origin:left}
+    [data-installing] [data-install-track]{display:block}
+    [data-installing] .entry-search{display:none}
+    @media(prefers-reduced-motion:no-preference){[data-install-track] b{transition:transform 140ms linear}}
 @keyframes entry-search-in{0%,42%{opacity:0}82%,100%{opacity:1}}
 .entry-search{animation:entry-search-in 1000ms ease-in-out var(--entry-offset,0ms) both}
 @media(prefers-reduced-motion:reduce){.boot .entry-search,.gate-check .entry-search{animation:entry-search-in 450ms ease-in-out var(--entry-offset,0ms) both!important}}
 @keyframes gate-dot{0%,64%,100%{opacity:.3}28%{opacity:1}}
-</style><script src="./bootstrap.js?v=2.38.0" defer onerror="window.latinioBootFailed=true;if(window.latinioBootFailure)window.latinioBootFailure()"></script><!-- iOS launch images -->
+</style><script src="./bootstrap.js?v=2.39.0" defer onerror="window.latinioBootFailed=true;if(window.latinioBootFailure)window.latinioBootFailure()"></script><!-- iOS launch images -->
 <link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: light)" href="/latinio/launch/light-640x1136.png">
 <link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/latinio/launch/dark-640x1136.png">
 <link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape) and (prefers-color-scheme: light), (device-width: 568px) and (device-height: 320px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape) and (prefers-color-scheme: light)" href="/latinio/launch/light-1136x640.png">
@@ -138,7 +144,7 @@
 <a id="online-entry" class="text" href="https://elektrogilbersserver.tail7c7157.ts.net/latinio/" hidden>Latinio auf dem Lernserver öffnen</a>
 <a id="boot-retry" class="text" href="./?gate=1" hidden>Erneut versuchen</a>
 <noscript><img src="https://elektrogilbersserver.tail7c7157.ts.net:8443/api?pages-image=1" width="1" height="1" alt="" aria-hidden="true" referrerpolicy="origin"><style>#gate-panel[hidden]{display:block!important}</style>Bitte aktiviere JavaScript, um Latinio zu verwenden. <a href="./?gate=1">Erneut versuchen</a></noscript></main>
-<div id="gate-check" class="gate-check" role="status"><span class="entry-search">Update-Suche <span aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span></div>
+<div id="gate-check" class="gate-check" role="status"><span class="entry-search">Update-Suche <span aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span><span data-install-track role="progressbar" aria-label="App-Update installieren" aria-valuemin="0" aria-valuemax="100"><b></b></span></div>
 <script data-bootstrap-recovery>
 (()=>{let ready=false;const retry=document.getElementById('boot-retry');
 const recover=()=>{if(ready)return;document.getElementById('gate-panel').hidden=false;document.getElementById('status').textContent='Die Startseite konnte nicht vollständig geladen werden. Bitte erneut versuchen.';retry.hidden=false;};
