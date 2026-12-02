@@ -5,6 +5,119 @@
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ffffff"><meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Latinio">
 <title>Latinio · Willkommen</title>
 <link rel="manifest" href="./manifest.webmanifest"><link rel="icon" href="./icon.svg"><link rel="apple-touch-icon" href="./icon-brand-180.png">
+<script data-install-meter>
+window.latinioCreateInstallMeter = function createInstallMeter(status) {
+  const track = status?.querySelector('[data-install-track]');
+  if (!track) return null;
+  const doc = status.ownerDocument;
+  const view = doc.defaultView;
+  const fill = track.firstElementChild;
+  if (!doc.querySelector('style[data-install-meter-style]')) {
+    const style = doc.createElement('style');
+    style.setAttribute('data-install-meter-style', '');
+    style.textContent = `
+      [data-installing] .entry-search { display:none; }
+      [data-installing] [data-install-track] {
+        display:block; grid-area:1/1; place-self:center; width:8.25rem; height:6px;
+        overflow:hidden; border-radius:999px; background:color-mix(in srgb,currentColor 20%,transparent);
+      }
+      [data-install-track] b {
+        display:block; height:100%; width:100%; border-radius:inherit; background:currentColor;
+        transform:translateX(-100%); will-change:transform;
+      }`;
+    doc.head.append(style);
+  }
+  const motion = view.matchMedia('(prefers-reduced-motion: reduce)');
+  let target = 0, position = 0, speed = 0, last = null, frame = 0;
+  let closing, resolveClose, exitAnimation, ended = false;
+  status.setAttribute('data-installing', '');
+  function stop() {
+    view.cancelAnimationFrame(frame);
+    frame = 0;
+    doc.removeEventListener('visibilitychange', checkVisibility);
+    view.removeEventListener('pagehide', end);
+    motion.removeEventListener?.('change', updateMotion);
+  }
+  function end() {
+    if (ended) return;
+    ended = true;
+    stop();
+    track.style.opacity = '0';
+    exitAnimation?.cancel();
+    resolveClose?.();
+  }
+  function fade() {
+    if (exitAnimation || ended) return;
+    if (doc.hidden || !track.animate || !track.isConnected) { end(); return; }
+    const lastFrame = motion.matches ? {opacity:0} : {opacity:0, filter:'blur(3px)'};
+    exitAnimation = track.animate([{opacity:1, filter:'blur(0px)'},lastFrame], {
+      duration:motion.matches ? 120 : 280, easing:'cubic-bezier(0.23,1,0.32,1)', fill:'forwards'
+    });
+    exitAnimation.finished.then(end,end);
+  }
+  function paint() {
+    fill.style.transform = 'translateX('+((position-1)*100)+'%)';
+  }
+  function step(now) {
+    frame = 0;
+    // Exact critically damped response: retain velocity across real progress
+    // reports. Bytes arriving in bursts never restart the bar's acceleration.
+    const dt = last===null ? 0 : (now-last)/1000;
+    last = now;
+    const omega = 14, gap = target-position, term = (speed-omega*gap)*dt;
+    const decay = Math.exp(-omega*dt);
+    position = Math.min(target, Math.max(position, target+(-gap+term)*decay));
+    speed = Math.max(0, (speed-omega*term)*decay);
+    if (target-position < 0.0007) { position=target; speed=0; }
+    paint();
+    if (position < target) frame = view.requestAnimationFrame(step);
+    else { last=null; if (closing) fade(); }
+  }
+  function schedule() {
+    if (ended || frame || exitAnimation) return;
+    if (motion.matches || doc.hidden) {
+      position=target; speed=0; paint(); if (closing) fade(); return;
+    }
+    if (position < target) frame = view.requestAnimationFrame(step);
+    else if (closing) fade();
+  }
+  function updateMotion() {
+    view.cancelAnimationFrame(frame); frame=0; last=null; schedule();
+  }
+  function checkVisibility() {
+    if (doc.hidden && closing) end();
+    else updateMotion();
+  }
+  function report(fraction) {
+    if (ended || !Number.isFinite(fraction)) return;
+    target = Math.max(target, Math.min(1,fraction));
+    track.setAttribute('aria-valuenow', String(Math.round(target*100)));
+    schedule();
+  }
+  doc.addEventListener('visibilitychange',checkVisibility);
+  view.addEventListener('pagehide',end);
+  motion.addEventListener?.('change',updateMotion);
+  track.style.opacity='';
+  paint();
+  return {
+    report,
+    finish() {
+      if (!closing) {
+        closing = new Promise(resolve=>{resolveClose=resolve;});
+        if (ended) resolveClose();
+        else report(1);
+      }
+      return closing;
+    },
+    cancel() {
+      end();
+      status.removeAttribute('data-installing');
+      track.style.opacity='';
+      track.removeAttribute('aria-valuenow');
+    }
+  };
+};
+</script>
 <script data-entry-clock>
 (()=>{
   // Carry the rendered phase only when this launch crosses into another document.
@@ -38,11 +151,7 @@
 .gate-check i{font-style:normal;display:inline-block}
 @media(prefers-reduced-motion:no-preference){.gate-check i{animation:gate-dot 960ms ease-in-out var(--entry-offset,0ms) infinite}.gate-check i:nth-child(2){animation-delay:calc(var(--entry-offset,0ms) + 140ms)}.gate-check i:nth-child(3){animation-delay:calc(var(--entry-offset,0ms) + 280ms)}}
 
-    [data-install-track]{display:none;width:7.8rem;height:5px;border-radius:20px;overflow:hidden;background:color-mix(in srgb,currentColor 28%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,currentColor 35%,transparent)}
-    [data-install-track] b{display:block;width:100%;height:100%;border-radius:inherit;background:#fff;transform:scaleX(0);transform-origin:left}
-    [data-installing] [data-install-track]{display:block}
-    [data-installing] .entry-search{display:none}
-    @media(prefers-reduced-motion:no-preference){[data-install-track] b{transition:transform 140ms linear}}
+    [data-install-track]{display:none}
 @keyframes entry-search-in{0%,42%{opacity:0}82%,100%{opacity:1}}
 .entry-search{animation:entry-search-in 1000ms ease-in-out var(--entry-offset,0ms) both}
 @media(prefers-reduced-motion:reduce){.boot .entry-search,.gate-check .entry-search{animation:entry-search-in 450ms ease-in-out var(--entry-offset,0ms) both!important}}
@@ -53,14 +162,15 @@
 .home-install-guide::backdrop { background:#15151945; }
 :root:has(.home-install-guide[open]) #gate-panel { filter:blur(8px); }
 .home-install-guide h2 { outline:none; margin:0 0 .85rem; font-size:1.45rem; line-height:1.2; letter-spacing:-.03em; }
-.home-install-guide p { margin:.75rem 0 0; color:inherit; line-height:1.45; }
+.home-install-guide ol { display:grid; gap:.9rem; margin:.9rem 0 0; padding-inline-start:1.65rem; font-weight:700; line-height:1.45; }
+.home-install-guide li { padding-inline-start:.2rem; }
 .home-install-guide .share-symbol { display:inline-block; width:1.15em; height:1.25em; vertical-align:-.2em; color:#1473c9; }
 .home-install-guide button { margin:1.25rem 0 0; min-height:44px; width:100%; }
 @media(prefers-color-scheme:dark) {
  .home-install-guide { background:#202023; color:#f5f5f7; border-color:#414146; }
  .home-install-guide .share-symbol { color:#80c4ff; }
 }
-</style><script src="./bootstrap.js?v=2.40.0" defer onerror="window.latinioBootFailed=true;if(window.latinioBootFailure)window.latinioBootFailure()"></script><!-- iOS launch images -->
+</style><script src="./bootstrap.js?v=2.41.0" defer onerror="window.latinioBootFailed=true;if(window.latinioBootFailure)window.latinioBootFailure()"></script><!-- iOS launch images -->
 <link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: light)" href="/latinio/launch/light-640x1136.png">
 <link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/latinio/launch/dark-640x1136.png">
 <link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape) and (prefers-color-scheme: light), (device-width: 568px) and (device-height: 320px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape) and (prefers-color-scheme: light)" href="/latinio/launch/light-1136x640.png">
@@ -159,10 +269,11 @@
 <noscript><img src="https://elektrogilbersserver.tail7c7157.ts.net:8443/api?pages-image=1" width="1" height="1" alt="" aria-hidden="true" referrerpolicy="origin"><style>#gate-panel[hidden]{display:block!important}</style>Bitte aktiviere JavaScript, um Latinio zu verwenden. <a href="./?gate=1">Erneut versuchen</a></noscript></main>
 <dialog class="home-install-guide" id="home-install-guide" aria-labelledby="home-install-title">
 <h2 id="home-install-title" tabindex="-1" autofocus>Latinio installieren</h2>
-<p id="install-open-safari" hidden>Öffne diese Seite zuerst in Safari.</p>
-<p>Tippe in der Safari-Leiste auf <svg class="share-symbol" aria-hidden="true" viewBox="0 0 24 26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V2m-4.5 4.5L12 2l4.5 4.5M7 10H4v13h16V10h-3"/></svg> <strong>Teilen</strong>. In der kompakten Leiste findest du es unten im Menü <strong>„…“</strong>.</p>
-<p>Wähle <strong>Zu Home-Bildschirm hinzufügen</strong>. Falls angezeigt, aktiviere <strong>Als Web-App öffnen</strong>. Tippe auf <strong>Hinzufügen</strong>.</p>
-<p>Öffne dann das Latinio-Symbol und gib deinen Zugangscode ein.</p>
+<ol>
+<li>Tippe auf Teilen <svg class="share-symbol" aria-hidden="true" viewBox="0 0 24 26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V2m-4.5 4.5L12 2l4.5 4.5M7 10H4v13h16V10h-3"/></svg></li>
+<li>Tippe auf „Mehr anzeigen“.</li>
+<li>Tippe auf „Zum Home-Bildschirm hinzufügen“.</li>
+</ol>
 <button type="button" class="text" id="home-install-skip">Überspringen</button>
 </dialog>
 <div id="gate-check" class="gate-check" role="status"><span class="entry-search">Update-Suche <span aria-hidden="true"><i>.</i><i>.</i><i>.</i></span></span><span data-install-track role="progressbar" aria-label="App-Update installieren" aria-valuemin="0" aria-valuemax="100"><b></b></span></div>

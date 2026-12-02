@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
 const API='https://elektrogilbersserver.tail7c7157.ts.net:8443/api';
-const VERSION='2.40.0';
+const VERSION='2.41.0';
 const ACTIVE='latinio-account-v2';
 const STORAGE_WAIT=5000,WORKER_WAIT=10000;
 const $=id=>document.getElementById(id);
@@ -67,13 +67,13 @@ function offerHomeInstallation(){
   guide.close();
   $('credential')?.focus({preventScroll:true});
  };
- $('install-open-safari').hidden=!/CriOS|FxiOS|EdgiOS|OPiOS/i.test(navigator.userAgent);
  $('home-install-skip').onclick=skip;
  guide.oncancel=event=>{event.preventDefault();skip();};
  guide.showModal();
 }
 function showLogin(message=''){$('login').hidden=false;$('heading').textContent='Willkommen bei Latinio';$('intro').hidden=false;showPanel(message);offerHomeInstallation();}
 function failure(error){
+ gateMeter?.cancel();gateMeter=null;
  clearTimeout(retryTimer);
  if(error?.transient && $('login').hidden && !document.hidden && navigator.onLine!==false){
   const run=operation;
@@ -224,7 +224,14 @@ async function installPackage(token,run,{background=false,onProgress}={}){
   catch(error){if(controller.signal.aborted)throw Error('Ein anderes Latinio-Fenster richtet die App gerade ein. Bitte erneut versuchen.');throw error;}
   finally{clearTimeout(timer);}
  }else await write();
- guard(run);if(!background)enterApp();
+ guard(run);
+ if(!background){
+  if(gateMeter){
+   await gateMeter.finish();guard(run);
+   try{sessionStorage.setItem('latinio-install-finished',String(Date.now()));}catch{}
+  }
+  enterApp();
+ }
 }
 // An older page gets this bridge when the new worker serves its pinned bundle.
 // Only reopen an identified idle screen. A lesson can start while the download runs.
@@ -268,7 +275,14 @@ async function openDirect(token,run){
  if(check.response.status!==204)throw Object.assign(Error('Die gespeicherte Anmeldung konnte gerade nicht geprüft werden. Bitte erneut versuchen.'),{transient:check.response.status>=500});
  enterApp();
 }
+let gateMeter=null;
 function installProgress(done,total){
+ if(globalThis.latinioCreateInstallMeter){
+  gateMeter??=globalThis.latinioCreateInstallMeter($('gate-check'));
+  gateMeter?.report(done/total);
+  return;
+ }
+ // Cached start pages predating the shared indicator can still run this loader.
  const node=$('gate-check'),track=node?.querySelector?.('[data-install-track]');
  if(!track)return;
  node.setAttribute('data-installing','');track.setAttribute('aria-valuenow',String(Math.round(done/total*100)));
