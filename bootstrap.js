@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
 const API='https://elektrogilbersserver.tail7c7157.ts.net:8443/api';
-const VERSION='2.39.1';
+const VERSION='2.40.0';
 const ACTIVE='latinio-account-v2';
 const STORAGE_WAIT=5000,WORKER_WAIT=10000;
 const $=id=>document.getElementById(id);
@@ -54,7 +54,25 @@ function carryGateSearch(){
   try{sessionStorage.setItem('latinio-entry-handoff',JSON.stringify({at:Date.now(),elapsed:1000}));}catch{}
  }
 }
-function showLogin(message=''){$('login').hidden=false;$('heading').textContent='Willkommen bei Latinio';$('intro').hidden=false;showPanel(message);}
+let installGuideSkipped=false;
+function offerHomeInstallation(){
+ const guide=$('home-install-guide');
+ if(!guide?.showModal || guide.open || installGuideSkipped)return;
+ const appleMobile=/iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+ if(!appleMobile || navigator.standalone || globalThis.matchMedia?.('(display-mode: standalone)').matches || globalThis.matchMedia?.('(display-mode: fullscreen)').matches)return;
+ try{if(localStorage.getItem('latinio-install-guide-skipped')==='1')return;}catch{}
+ const skip=()=>{
+  installGuideSkipped=true;
+  try{localStorage.setItem('latinio-install-guide-skipped','1');}catch{}
+  guide.close();
+  $('credential')?.focus({preventScroll:true});
+ };
+ $('install-open-safari').hidden=!/CriOS|FxiOS|EdgiOS|OPiOS/i.test(navigator.userAgent);
+ $('home-install-skip').onclick=skip;
+ guide.oncancel=event=>{event.preventDefault();skip();};
+ guide.showModal();
+}
+function showLogin(message=''){$('login').hidden=false;$('heading').textContent='Willkommen bei Latinio';$('intro').hidden=false;showPanel(message);offerHomeInstallation();}
 function failure(error){
  clearTimeout(retryTimer);
  if(error?.transient && $('login').hidden && !document.hidden && navigator.onLine!==false){
