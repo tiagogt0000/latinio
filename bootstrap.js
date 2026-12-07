@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
 const API='https://elektrogilbersserver.tail7c7157.ts.net:8443/api';
-const VERSION='2.50.0';
+const VERSION='2.50.1';
 const ACTIVE='latinio-account-v2';
 const STORAGE_WAIT=5000,WORKER_WAIT=10000;
 const $=id=>document.getElementById(id);
@@ -190,7 +190,6 @@ async function writePackage(token,run,name,onProgress){
  const cache=await bounded(caches.open(name),STORAGE_WAIT,'Die App konnte auf diesem Gerät nicht gespeichert werden.');guard(run);
  if(await bounded(completeCache(cache,base,[],VERSION),STORAGE_WAIT,'Die gespeicherte App antwortet nicht. Bitte erneut versuchen.'))return;
  guard(run);
- onProgress?.(0,100);
  const direct=globalThis.latinioDirectCache===true;
  const url=direct?new URL('offline-package',self.registration.scope):new URL('/app-package',API);url.searchParams.set('version',VERSION);
  const {response,body:bundle}=await request(url.href,{headers:{Authorization:'Bearer '+token},mode:'cors',credentials:direct?'same-origin':'omit',cache:'no-store'},60000,fraction=>onProgress?.(fraction*70,100));guard(run);

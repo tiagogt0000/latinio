@@ -1,4 +1,4 @@
-const VERSION='2.50.0';
+const VERSION='2.50.1';
 if(typeof importScripts==='function'){
  importScripts('./bootstrap.js?v='+VERSION);
  if(self.latinioInstallPackage?.version!==VERSION)throw Error('Der Paketinstaller gehört zu einer anderen Version.');
@@ -99,16 +99,23 @@ async function savedPackage({current=false,excludeCurrent=false}={}){
  for(const name of names){const candidate=await completePackage(name);if(candidate)return candidate;}
  return null;
 }
-let installation=null,lastAttempt=0,installed=false;
+let installation=null,lastAttempt=0,installed=false,unreachableUntil=0;
+const serverOffline=()=>Object.assign(Error('Lernserver gerade nicht erreichbar · gespeicherte App verwenden'),{offline:true});
 async function prepareUpdate(token){
  if(installation)return installation;
  installation=(async()=>{
   if(!await savedPackage({current:true})){
    if(!token || !self.latinioInstallPackage)throw Error('Die neue Version benötigt eine aktive Anmeldung.');
+   if(Date.now()<unreachableUntil || self.navigator?.onLine===false)throw serverOffline();
    const clients=await self.clients.matchAll({type:'window',includeUncontrolled:true});
-   await self.latinioInstallPackage(token,(done,total)=>{
-    for(const client of clients)client.postMessage({type:'UPDATE_PROGRESS',version:VERSION,fraction:done/total});
-   });
+   try{
+    await self.latinioInstallPackage(token,(done,total)=>{
+     for(const client of clients)client.postMessage({type:'UPDATE_PROGRESS',version:VERSION,fraction:done/total});
+    });
+   }catch(error){
+    if(!error.transient)throw error;
+    unreachableUntil=Date.now()+15000;throw serverOffline();
+   }
    if(!await savedPackage({current:true}))throw Error('Die neue Version wurde nicht vollständig gespeichert.');
   }
   installed=true;
@@ -255,7 +262,7 @@ self.addEventListener('message',event=>{
    if(!event.source?.url?.startsWith(self.registration.scope) || event.data.version!==VERSION)throw Error('Die Startseite und das Update gehören zu unterschiedlichen Versionen.');
    await prepareUpdate(event.data.token);
    event.ports[0]?.postMessage({ready:true,version:VERSION});
-  }catch(error){event.ports[0]?.postMessage({ready:false,error:error.message || 'Das Update konnte nicht geladen werden.'});}
+  }catch(error){event.ports[0]?.postMessage({ready:false,offline:error.offline===true,error:error.message || 'Das Update konnte nicht geladen werden.'});}
  })());
  if(event.data?.type==='GET_OFFLINE_STATUS')event.waitUntil(bounded((async()=>{const current=await savedPackage({current:true}),saved=current||await savedPackage();event.ports[0]?.postMessage({available:!!saved,current:!!current,...(saved?{version:saved.version}:{})});})()).catch(()=>event.ports[0]?.postMessage({available:false,current:false,error:'Lokaler Speicher nicht verfügbar.'})));
  if(event.data?.type==='PIN_GATE'&&event.source?.id)event.waitUntil(bounded((async()=>{const pin=await gatePackage('latinio-gate-'+String(event.data.version||VERSION));if(pin)await persistPin(event.source.id,pin);})()).catch(()=>{}));
