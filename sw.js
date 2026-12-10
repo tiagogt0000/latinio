@@ -1,4 +1,4 @@
-const VERSION='2.50.2';
+const VERSION='2.51.0';
 if(typeof importScripts==='function'){
  importScripts('./bootstrap.js?v='+VERSION);
  if(self.latinioInstallPackage?.version!==VERSION)throw Error('Der Paketinstaller gehört zu einer anderen Version.');
@@ -266,4 +266,25 @@ self.addEventListener('message',event=>{
  })());
  if(event.data?.type==='GET_OFFLINE_STATUS')event.waitUntil(bounded((async()=>{const current=await savedPackage({current:true}),saved=current||await savedPackage();event.ports[0]?.postMessage({available:!!saved,current:!!current,...(saved?{version:saved.version}:{})});})()).catch(()=>event.ports[0]?.postMessage({available:false,current:false,error:'Lokaler Speicher nicht verfügbar.'})));
  if(event.data?.type==='PIN_GATE'&&event.source?.id)event.waitUntil(bounded((async()=>{const pin=await gatePackage('latinio-gate-'+String(event.data.version||VERSION));if(pin)await persistPin(event.source.id,pin);})()).catch(()=>{}));
+});
+
+self.addEventListener('push',event=>{
+ let msg;try{msg=event.data?.json();}catch{return;}
+ if(!msg?.id || !msg.title)return;
+ event.waitUntil((async()=>{
+   const cache=await caches.open('latinio-learning-notifications');
+   const marker=await cache.match(new URL('notification-recipient',self.registration.scope));
+   if(!msg.recipient||!marker||await marker.text()!==msg.recipient)return;
+   await self.registration.showNotification(String(msg.title),{body:String(msg.body||''),icon:new URL('icon-brand-192.png',self.registration.scope).href,tag:'latinio-'+msg.id});
+ })());
+});
+self.addEventListener('notificationclick',event=>{
+ event.notification.close();
+ event.waitUntil((async()=>{
+  const scope=self.registration.scope;
+  const tabs=await self.clients.matchAll({type:'window',includeUncontrolled:true});
+  const tab=tabs.find(client=>client.url.startsWith(scope));
+  if(tab)return tab.focus();
+  return self.clients.openWindow(scope);
+ })());
 });
