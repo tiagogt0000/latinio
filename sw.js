@@ -1,4 +1,4 @@
-const VERSION='2.55.0';
+const VERSION='2.56.0';
 if(typeof importScripts==='function'){
  importScripts('./bootstrap.js?v='+VERSION);
  if(self.latinioInstallPackage?.version!==VERSION)throw Error('Der Paketinstaller gehört zu einer anderen Version.');
@@ -198,6 +198,19 @@ self.addEventListener('activate',event=>event.waitUntil(bounded((async()=>{
 })()).catch(()=>self.clients.claim())));
 
 async function route(event,url,path){
+ const game=self.latinioGameCache;
+ if(game && path.startsWith(game.directory)){
+  if(path===game.entry){
+   const clients=await game.launcherClients(event);
+   let authorized=false;
+   for(const client of clients){
+    const pin=await inheritedPin(client.id,'');
+    if(pin?.kind!=='gate'&&pin?.name&&await completePackage(pin.name)){authorized=true;break;}
+   }
+   if(!authorized)return game.forbidden();
+  }else if(!await game.isGameClient(event,local(game.entry)))return game.forbidden();
+  return game.cachedAsset(path,event.request);
+ }
  if(/^launch\/(?:dark|light)-[1-9]\d{2,3}x[1-9]\d{2,3}\.png$/.test(path)){
   const key=local(path),cache=await caches.open('latinio-launch-images'),cached=await cache.match(key);
   if(cached)return cached;

@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
 const API='https://elektrogilbersserver.tail7c7157.ts.net:8443/api';
-const VERSION='2.55.0';
+const VERSION='2.56.0';
 const ACTIVE='latinio-account-v2';
 const STORAGE_WAIT=5000,WORKER_WAIT=10000;
 const $=id=>document.getElementById(id);
@@ -401,8 +401,65 @@ async function start(){
   if(session.value)await openSignedIn(session.value.token,run,{workerChecked:true});else showLogin();
  }catch(error){if(run===operation&&!error.cancelled)failure(error);}
 }
+const gameDirectory='app/games/aurelia/';
+const gameEntry=gameDirectory+'index.html';
+const gameCache='latinio-game-aurelia-v1';
+const gameLocal=path=>new URL(path,self.registration.scope).href;
+const unavailableGame=()=>new Response('Aurelia ist auf diesem Gerät noch nicht vollständig gespeichert.',{status:503,headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}});
+const forbiddenGame=()=>new Response('Öffne Aurelia in Latinio.',{status:403,headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'no-store'}});
+async function launcherClients(event){
+ const request=event.request;
+ if(request.mode!=='navigate'||!['iframe','frame'].includes(request.destination)||!request.referrer)return [];
+ const entry=new URL(request.referrer),scope=new URL(self.registration.scope);
+ if(entry.origin!==scope.origin||![scope.pathname,scope.pathname+'index.html'].includes(entry.pathname)||entry.searchParams.has('gate'))return [];
+ entry.hash='';
+ // A new iframe navigation has no source clientId in Chromium or WebKit.
+ // Match its same-origin referrer with an actual Latinio client instead.
+ const clients=await self.clients.matchAll({type:'window'});
+ return clients.filter(client=>{
+  if(client.frameType!=='top-level')return false;
+  const url=new URL(client.url);url.hash='';
+  return url.href===entry.href;
+ });
+}
+async function isGameClient(event,entryUrl){
+ if(event.request.mode==='navigate'||!event.clientId)return false;
+ const client=await self.clients.get(event.clientId);
+ return client?.frameType==='nested'&&new URL(client.url).pathname===new URL(entryUrl).pathname;
+}
+async function cachedGameAsset(path,request){
+ if(!path.startsWith(gameDirectory)||!path.slice(gameDirectory.length).split('/').every(part=>/^[\w-][\w.-]*$/.test(part)))return forbiddenGame();
+ if(!await caches.has(gameCache))return unavailableGame();
+ const cache=await caches.open(gameCache);
+ if(!await cache.match(gameLocal(gameDirectory+'.complete')))return unavailableGame();
+ const response=await cache.match(gameLocal(path));
+ if(!response?.ok)return unavailableGame();
+ if(path===gameEntry){
+  const headers=new Headers(response.headers);
+  headers.set('Content-Security-Policy',"frame-ancestors 'self'; base-uri 'self'; object-src 'none'");
+  headers.set('Referrer-Policy','same-origin');
+  headers.set('Cache-Control','no-store');
+  return new Response(response.body,{headers});
+ }
+ const range=/^bytes=(\d*)-(\d*)$/.exec(request.headers.get('Range')||'');
+ if(!range||(!range[1]&&!range[2]))return response;
+ const blob=await response.blob(),size=blob.size;
+ const first=range[1]?Number(range[1]):Math.max(0,size-Number(range[2]));
+ const last=range[1]&&range[2]?Math.min(size-1,Number(range[2])):size-1;
+ const headers=new Headers(response.headers);
+ headers.set('Accept-Ranges','bytes');
+ headers.delete('Content-Encoding');
+ if(first>=size||first>last){
+  headers.set('Content-Range','bytes */'+size);headers.set('Content-Length','0');
+  return new Response(null,{status:416,headers});
+ }
+ headers.set('Content-Range',`bytes ${first}-${last}/${size}`);
+ headers.set('Content-Length',String(last-first+1));
+ return new Response(blob.slice(first,last+1),{status:206,headers});
+}
 if(typeof document==='undefined'){
  globalThis.latinioInstallPackage=Object.assign((token,onProgress)=>installPackage(token,operation,{background:true,onProgress}),{version:VERSION,api:API,completeCache});
+ globalThis.latinioGameCache={directory:gameDirectory,entry:gameEntry,name:gameCache,launcherClients,isGameClient,cachedAsset:cachedGameAsset,forbidden:forbiddenGame};
 }else if(document.currentScript?.hasAttribute('data-latinio-update'))stageUpdate();
 else {setupGate();publicVisit();void start();}
 })();
