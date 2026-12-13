@@ -26,11 +26,20 @@ window.latinioCreateInstallMeter = function createInstallMeter(status) {
       [data-installing] .entry-search { display:none; }
       [data-installing] [data-install-track] {
         display:block; grid-area:1/1; place-self:center; width:8.25rem; height:6px;
-        overflow:hidden; border-radius:999px; background:color-mix(in srgb,currentColor 20%,transparent);
+        position:relative; overflow:hidden; border-radius:999px; background:color-mix(in srgb,currentColor 20%,transparent);
       }
       [data-install-track] b {
         display:block; height:100%; width:100%; border-radius:inherit; background:currentColor;
         transform:translateX(-100%); will-change:transform;
+      }
+      [data-installing] [data-awaiting-bytes]::after {
+        content:''; position:absolute; inset:0 auto 0 0; width:45%;
+        border-radius:inherit; background:linear-gradient(90deg,transparent,currentColor,transparent); opacity:.65;
+        transform:translateX(60%);
+      }
+      @media (prefers-reduced-motion:no-preference) {
+        [data-installing] [data-awaiting-bytes]::after { animation:install-awaiting-bytes 1.15s ease-in-out infinite; }
+        @keyframes install-awaiting-bytes { from { transform:translateX(-100%); } to { transform:translateX(225%); } }
       }`;
     doc.head.append(style);
   }
@@ -38,6 +47,7 @@ window.latinioCreateInstallMeter = function createInstallMeter(status) {
   let target = 0, position = 0, speed = 0, last = null, frame = 0;
   let closing, resolveClose, exitAnimation, ended = false;
   status.setAttribute('data-installing', '');
+  track.setAttribute('data-awaiting-bytes', '');
   function stop() {
     view.cancelAnimationFrame(frame);
     frame = 0;
@@ -98,6 +108,7 @@ window.latinioCreateInstallMeter = function createInstallMeter(status) {
   function report(fraction) {
     if (ended || !Number.isFinite(fraction)) return;
     target = Math.max(target, Math.min(1,fraction));
+    if (target > 0) track.removeAttribute('data-awaiting-bytes');
     track.setAttribute('aria-valuenow', String(Math.round(target*100)));
     schedule();
   }
@@ -121,6 +132,7 @@ window.latinioCreateInstallMeter = function createInstallMeter(status) {
       status.removeAttribute('data-installing');
       track.style.opacity='';
       track.removeAttribute('aria-valuenow');
+      track.removeAttribute('data-awaiting-bytes');
     }
   };
 };
@@ -177,7 +189,7 @@ window.latinioCreateInstallMeter = function createInstallMeter(status) {
  .home-install-guide { background:#202023; color:#f5f5f7; border-color:#414146; }
  .home-install-guide .share-symbol { color:#80c4ff; }
 }
-</style><script src="./bootstrap.js?v=2.66.5" defer onerror="window.latinioBootFailed=true;if(window.latinioBootFailure)window.latinioBootFailure()"></script><!-- iOS launch images -->
+</style><script src="./bootstrap.js?v=2.66.6" defer onerror="window.latinioBootFailed=true;if(window.latinioBootFailure)window.latinioBootFailure()"></script><!-- iOS launch images -->
 <link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: light)" href="/latinio/launch/light-640x1136.png">
 <link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: portrait) and (prefers-color-scheme: dark)" href="/latinio/launch/dark-640x1136.png">
 <link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape) and (prefers-color-scheme: light), (device-width: 568px) and (device-height: 320px) and (-webkit-device-pixel-ratio: 2) and (orientation: landscape) and (prefers-color-scheme: light)" href="/latinio/launch/light-1136x640.png">

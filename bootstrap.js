@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
 const API='https://elektrogilbersserver.tail7c7157.ts.net:8443/api';
-const VERSION='2.66.5';
+const VERSION='2.66.6';
 const ACTIVE='latinio-account-v2';
 const STORAGE_WAIT=5000,WORKER_WAIT=10000;
 const $=id=>document.getElementById(id);
@@ -192,6 +192,7 @@ async function writePackage(token,run,name,onProgress,controller){
  check();
  const direct=globalThis.latinioDirectCache===true;
  const url=direct?new URL('offline-package',self.registration.scope):new URL('/app-package',API);url.searchParams.set('version',VERSION);
+ onProgress?.(0,100);
  const {response,body:bundle}=await request(url.href,{headers:{Authorization:'Bearer '+token},mode:'cors',credentials:direct?'same-origin':'omit',cache:'no-store'},60000,fraction=>onProgress?.(fraction*70,100),controller);check();
  if(response.status===401){const error=Error('Bitte melde dich erneut an.');error.login=true;throw error;}
  if(response.status===409)checkWorkerVersion(bundle?.currentVersion);
@@ -269,7 +270,7 @@ function stageUpdate(){
   clearTimeout(retry);running=true;
   try{
    const session=await savedSession();
-   if(session){
+   if(session && !window.latinioUpdatesStarted){
     await installPackage(session.token,operation,{background:true});complete=true;
     const root=document.getElementById('app');
     if(root){observer=new MutationObserver(openWhenIdle);observer.observe(root,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-busy','disabled','class']});}
@@ -460,6 +461,9 @@ async function cachedGameAsset(path,request){
 if(typeof document==='undefined'){
  globalThis.latinioInstallPackage=Object.assign((token,onProgress)=>installPackage(token,operation,{background:true,onProgress}),{version:VERSION,api:API,completeCache});
  globalThis.latinioGameCache={directory:gameDirectory,entry:gameEntry,name:gameCache,launcherClients,isGameClient,cachedAsset:cachedGameAsset,forbidden:forbiddenGame};
-}else if(document.currentScript?.hasAttribute('data-latinio-update'))stageUpdate();
+}else if(document.currentScript?.hasAttribute('data-latinio-update')){
+ if(document.readyState==='complete')stageUpdate();
+ else document.addEventListener('DOMContentLoaded',stageUpdate,{once:true});
+}
 else {setupGate();publicVisit();void start();}
 })();
