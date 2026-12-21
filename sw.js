@@ -1,4 +1,4 @@
-const VERSION='2.66.21';
+const VERSION='2.66.22';
 if(typeof importScripts==='function'){
  importScripts('./bootstrap.js?v='+VERSION);
  if(self.latinioInstallPackage?.version!==VERSION)throw Error('Der Paketinstaller gehört zu einer anderen Version.');
