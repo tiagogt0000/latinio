@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
 const API='https://elektrogilbersserver.tail7c7157.ts.net:8443/api';
-const VERSION='2.66.32';
+const VERSION='2.66.33';
 const ACTIVE='latinio-account-v2';
 const STORAGE_WAIT=5000,WORKER_WAIT=10000;
 const $=id=>document.getElementById(id);
@@ -237,20 +237,35 @@ async function completeCache(cache,base,required=[],expectedVersion){
  const keys=new Set((await cache.keys()).map(entry=>entry.url));
  return files.every(path=>typeof path==='string'&&keys.has(new URL(path,base).href));
 }
-async function findOffline(){
+async function findOffline(previous){
  if(!globalThis.caches)return false;
- const base=new URL('./',location.href);
+ const base=new URL('./',globalThis.registration?.scope || location.href);
  for(const name of (await caches.keys()).reverse()){
   if(!name.startsWith('latinio-shell-')&&!name.startsWith('latinio-private-'))continue;
   const cache=await caches.open(name);
-  if(name.startsWith('latinio-private-')?await completeCache(cache,base):await cache.match(new URL('index.html',base))&&await cache.match(new URL('app/main.js',base))&&privateEntry(await(await cache.match(new URL('index.html',base))).text()))return true;
+  if(name.startsWith('latinio-private-')){
+   const version=name.slice('latinio-private-'.length);
+   const reuse=previous && version!==VERSION && /^\d+\.\d+\.\d+$/.test(version) && globalThis.crypto?.subtle;
+   if(!await completeCache(cache,base,[],reuse?version:undefined))continue;
+   if(reuse)Object.assign(previous,{version,cache});
+   return true;
+  }
+  if(await cache.match(new URL('index.html',base))&&await cache.match(new URL('app/main.js',base))&&privateEntry(await(await cache.match(new URL('index.html',base))).text()))return true;
  }
  return false;
 }
 function probeOffline(){return bounded(findOffline(),STORAGE_WAIT,'Die gespeicherte App konnte gerade nicht geprüft werden.').then(found=>{$('offline').hidden=!found;return found;},()=>false);}
 async function offlineStatus(){const status=await workerMessage('GET_OFFLINE_STATUS');if(status&&typeof status.available==='boolean'){$('offline').hidden=!status.available;return status;}return null;}
 function enterApp(offline=false){const url=new URL(location.href);url.searchParams.delete('gate');url.searchParams.delete('_gateVersion');if(offline)url.searchParams.set('offline','1');else url.searchParams.delete('offline');carryGateSearch();location.replace(url.href);}
-async function writePackage(token,run,name,onProgress,controller,watchTransfer){
+async function verifiedBytes(file,cache,base){
+ const stored=await cache.match(new URL(file.path,base));
+ if(!stored?.ok)throw Error('Datei fehlt.');
+ const bytes=await stored.arrayBuffer();
+ const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+ if(digest.some((byte,i)=>byte!==parseInt(file.sha256.slice(2*i,2*i+2),16)))throw Error('Datei hat sich geändert.');
+ return bytes;
+}
+async function writePackage(token,run,name,onProgress,controller,watchTransfer,previous){
  const check=()=>{guard(run);if(controller.signal.aborted)throw controller.signal.reason;};
  const base=new URL('./',globalThis.registration?.scope || location.href);
  const cache=await bounded(caches.open(name),STORAGE_WAIT,'Die App konnte auf diesem Gerät nicht gespeichert werden.');guard(run);
@@ -258,23 +273,46 @@ async function writePackage(token,run,name,onProgress,controller,watchTransfer){
  check();
  const direct=globalThis.latinioDirectCache===true;
  const url=direct?new URL('offline-package',self.registration.scope):new URL('/app-package',API);url.searchParams.set('version',VERSION);
+ if(previous?.version)url.searchParams.set('from',previous.version);
  onProgress?.(0,100);
  const {response,body:bundle}=await request(url.href,{headers:{Authorization:'Bearer '+token},mode:'cors',credentials:direct?'same-origin':'omit',cache:'no-store'},watchTransfer?90000:60000,fraction=>onProgress?.(fraction*70,100),controller,watchTransfer);check();
  if(response.status===401){const error=Error('Bitte melde dich erneut an.');error.login=true;throw error;}
  if(response.status===409)checkWorkerVersion(bundle?.currentVersion);
  if(!response.ok)throw Object.assign(Error('Das App-Paket konnte gerade nicht geladen werden. Bitte erneut versuchen.'),{transient:response.status>=500});
  if(bundle.version!==VERSION||!Array.isArray(bundle.files))throw Error('Eine neue Version wird gerade bereitgestellt. Bitte gleich erneut versuchen.');
- const paths=new Set();for(const file of bundle.files){if(typeof file.path!=='string'||!/^(?:app\/[a-zA-Z0-9_./-]+|[a-zA-Z0-9_.-]+)$/.test(file.path)||file.path.split('/').some(p=>p==='..'||p==='.')||paths.has(file.path)||typeof file.body!=='string'||typeof file.type!=='string')throw Error('Die App-Dateien sind ungültig.');paths.add(file.path);}
+ const paths=new Set(),reuse=[],verified=new Map();
+ for(const file of bundle.files){
+  if(typeof file.path!=='string'||!/^(?:app\/[a-zA-Z0-9_./-]+|[a-zA-Z0-9_.-]+)$/.test(file.path)||file.path.split('/').some(p=>p==='..'||p==='.')||paths.has(file.path)||typeof file.type!=='string')throw Error('Die App-Dateien sind ungültig.');
+  if(typeof file.body!=='string'){
+   if(!previous?.version || bundle.from!==previous.version || file.path==='index.html' || typeof file.sha256!=='string' || !/^[0-9a-f]{64}$/.test(file.sha256))throw Error('Die App-Dateien sind ungültig.');
+   reuse.push(file);
+  }
+  paths.add(file.path);
+ }
  if(!paths.has('index.html')||!paths.has('app/main.js'))throw Error('Die App-Dateien sind unvollständig.');
  if(!privateEntry(atob(bundle.files.find(file=>file.path==='index.html').body)))throw Error('Die App-Dateien sind unvollständig.');
  onProgress?.(70,100);
+ // Check the bytes on this device before publishing a new, independent cache.
+ // Eviction or corruption can happen even after a complete manifest was found.
+ for(let i=0;i<reuse.length;i+=6){
+  check();
+  try{
+   const batch=reuse.slice(i,i+6);
+   const bytes=await bounded(Promise.all(batch.map(file=>verifiedBytes(file,previous.cache,base))),STORAGE_WAIT,'Die lokal gespeicherten Dateien antworten nicht.');
+   batch.forEach((file,k)=>verified.set(file,bytes[k]));
+  }catch{
+   check();
+   return writePackage(token,run,name,(n,total)=>onProgress?.(Math.max(70,n),total),controller,watchTransfer);
+  }
+ }
+ check();
  await bounded(cache.delete(new URL('.complete',base)),STORAGE_WAIT,'Die App konnte auf diesem Gerät nicht gespeichert werden.');
   // Bound outstanding writes on memory-constrained devices while avoiding one disk round trip per file.
   for(let start=0;start<bundle.files.length;start+=6){
    check();
    const batch=bundle.files.slice(start,start+6);
    await Promise.all(batch.map(file=>{
-    const bytes=Uint8Array.fromBase64?Uint8Array.fromBase64(file.body):decodeBytes(file.body);
+    const bytes=verified.get(file) ?? (Uint8Array.fromBase64?Uint8Array.fromBase64(file.body):decodeBytes(file.body));
     return bounded(cache.put(new URL(file.path,base),new Response(bytes,{headers:{'Content-Type':file.type}})),STORAGE_WAIT,'Die App konnte auf diesem Gerät nicht vollständig gespeichert werden.');
    }));
    check();onProgress?.(70+29*(start+batch.length)/bundle.files.length,100);
@@ -289,7 +327,8 @@ function decodeBytes(body){
 }
 async function installPackage(token,run,{background=false,onProgress}={}){
  const name='latinio-private-'+VERSION,controller=new AbortController();
- const update=await bounded(findOffline(),STORAGE_WAIT,'Die gespeicherte App antwortet nicht.').catch(()=>false);
+ const previous={};
+ const update=await bounded(findOffline(previous),STORAGE_WAIT,'Die gespeicherte App antwortet nicht.').catch(()=>false);
  const expired=Object.assign(Error('Das Update dauert zu lange. Die gespeicherte App bleibt verfügbar.'),{transient:true});
  let idle,hard,lockTimer,watchTransfer;
  const deadline=new Promise((_,reject)=>{
@@ -306,7 +345,7 @@ async function installPackage(token,run,{background=false,onProgress}={}){
  });
  const write=()=>{
   clearTimeout(lockTimer);
-  return writePackage(token,run,name,onProgress,controller,watchTransfer);
+  return writePackage(token,run,name,onProgress,controller,watchTransfer,update?previous:null);
  };
  try{
   if(navigator.locks?.request && !update)lockTimer=setTimeout(()=>controller.abort(Error('Ein anderes Latinio-Fenster richtet die App gerade ein. Bitte erneut versuchen.')),20000);

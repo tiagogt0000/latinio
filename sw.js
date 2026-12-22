@@ -1,4 +1,4 @@
-const VERSION='2.66.32';
+const VERSION='2.66.33';
 if(typeof importScripts==='function'){
  importScripts('./bootstrap.js?v='+VERSION);
  if(self.latinioInstallPackage?.version!==VERSION)throw Error('Der Paketinstaller gehört zu einer anderen Version.');
@@ -99,14 +99,14 @@ async function savedPackage({current=false,excludeCurrent=false}={}){
  for(const name of names){const candidate=await completePackage(name);if(candidate)return candidate;}
  return null;
 }
-let installation=null,lastAttempt=0,installed=false,unreachableUntil=0;
+let installation=null,lastAttempt=0,installed=false;
 const serverOffline=()=>Object.assign(Error('Lernserver gerade nicht erreichbar · gespeicherte App verwenden'),{offline:true});
 async function prepareUpdate(token){
  if(installation)return installation;
  installation=(async()=>{
   if(!await savedPackage({current:true})){
    if(!token || !self.latinioInstallPackage)throw Error('Die neue Version benötigt eine aktive Anmeldung.');
-   if(Date.now()<unreachableUntil || self.navigator?.onLine===false)throw serverOffline();
+   if(self.navigator?.onLine===false)throw serverOffline();
    const clients=await self.clients.matchAll({type:'window',includeUncontrolled:true});
    try{
     await self.latinioInstallPackage(token,(done,total)=>{
@@ -114,7 +114,7 @@ async function prepareUpdate(token){
     });
    }catch(error){
     if(!error.transient)throw error;
-    unreachableUntil=Date.now()+15000;throw serverOffline();
+    throw serverOffline();
    }
    if(!await savedPackage({current:true}))throw Error('Die neue Version wurde nicht vollständig gespeichert.');
   }
