@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
 const API='https://elektrogilbersserver.tail7c7157.ts.net:8443/api';
-const VERSION='2.66.27';
+const VERSION='2.66.28';
 const ACTIVE='latinio-account-v2';
 const STORAGE_WAIT=5000,WORKER_WAIT=10000;
 const $=id=>document.getElementById(id);
@@ -149,16 +149,27 @@ function checkWorkerVersion(version){
 function bounded(promise,ms,message,cancel=()=>{}){
  return new Promise((resolve,reject)=>{let settled=false;const finish=(error,value)=>{if(settled)return;settled=true;clearTimeout(timer);error?reject(error):resolve(value);};const timer=setTimeout(()=>{try{cancel();}catch{}finish(Error(message));},ms);Promise.resolve(promise).then(value=>finish(null,value),error=>finish(error));});
 }
-async function request(url,options,ms,onBytes,controller=new AbortController()){
+async function request(url,options,ms,onBytes,controller=new AbortController(),watchTransfer){
  return bounded((async()=>{let response;
+  watchTransfer?.(true);
   try{response=await fetch(url,{...options,signal:controller.signal});}
   catch{throw Object.assign(Error(navigator.onLine===false?'Du bist offline. Für die Anmeldung brauchst du eine Internetverbindung.':'Der Lernserver ist von diesem Browser aus gerade nicht erreichbar.'),{transient:true});}
+  // Some browsers only expose the finished body. Silence there is not a stalled stream.
+  watchTransfer?.(false);
   if(response.status===204)return {response,body:null};
   let body;try{
    const total=Number(response.headers?.get?.('X-Latinio-Bytes'));
-   if(onBytes && response.ok && total>0 && response.body?.getReader){
+   if(onBytes && response.ok && response.body?.getReader && typeof TextDecoder!=='undefined'){
     const reader=response.body.getReader(),decoder=new TextDecoder();let size=0,text='';
-    for(;;){const {value,done}=await reader.read();if(done)break;text+=decoder.decode(value,{stream:true});size+=value.byteLength;onBytes(Math.min(1,size/total));}
+    watchTransfer?.(true);
+    for(;;){
+     const {value,done}=await reader.read();if(done)break;
+     if(!value.byteLength)continue;
+     watchTransfer?.(true);
+     text+=decoder.decode(value,{stream:true});size+=value.byteLength;
+     if(total>0)onBytes(Math.min(1,size/total));
+    }
+    watchTransfer?.(false);
     body=JSON.parse(text+decoder.decode());
    }else body=await response.json();
   }catch{if(response.ok)throw Error('Die Antwort konnte nicht gelesen werden. Bitte erneut versuchen.');body={};}return {response,body};})(),ms,'Die Verbindung antwortet gerade nicht. Bitte erneut versuchen.',()=>controller.abort());
@@ -239,7 +250,7 @@ async function findOffline(){
 function probeOffline(){return bounded(findOffline(),STORAGE_WAIT,'Die gespeicherte App konnte gerade nicht geprüft werden.').then(found=>{$('offline').hidden=!found;return found;},()=>false);}
 async function offlineStatus(){const status=await workerMessage('GET_OFFLINE_STATUS');if(status&&typeof status.available==='boolean'){$('offline').hidden=!status.available;return status;}return null;}
 function enterApp(offline=false){const url=new URL(location.href);url.searchParams.delete('gate');url.searchParams.delete('_gateVersion');if(offline)url.searchParams.set('offline','1');else url.searchParams.delete('offline');carryGateSearch();location.replace(url.href);}
-async function writePackage(token,run,name,onProgress,controller){
+async function writePackage(token,run,name,onProgress,controller,watchTransfer){
  const check=()=>{guard(run);if(controller.signal.aborted)throw controller.signal.reason;};
  const base=new URL('./',globalThis.registration?.scope || location.href);
  const cache=await bounded(caches.open(name),STORAGE_WAIT,'Die App konnte auf diesem Gerät nicht gespeichert werden.');guard(run);
@@ -248,7 +259,7 @@ async function writePackage(token,run,name,onProgress,controller){
  const direct=globalThis.latinioDirectCache===true;
  const url=direct?new URL('offline-package',self.registration.scope):new URL('/app-package',API);url.searchParams.set('version',VERSION);
  onProgress?.(0,100);
- const {response,body:bundle}=await request(url.href,{headers:{Authorization:'Bearer '+token},mode:'cors',credentials:direct?'same-origin':'omit',cache:'no-store'},60000,fraction=>onProgress?.(fraction*70,100),controller);check();
+ const {response,body:bundle}=await request(url.href,{headers:{Authorization:'Bearer '+token},mode:'cors',credentials:direct?'same-origin':'omit',cache:'no-store'},watchTransfer?90000:60000,fraction=>onProgress?.(fraction*70,100),controller,watchTransfer);check();
  if(response.status===401){const error=Error('Bitte melde dich erneut an.');error.login=true;throw error;}
  if(response.status===409)checkWorkerVersion(bundle?.currentVersion);
  if(!response.ok)throw Object.assign(Error('Das App-Paket konnte gerade nicht geladen werden. Bitte erneut versuchen.'),{transient:response.status>=500});
@@ -256,13 +267,14 @@ async function writePackage(token,run,name,onProgress,controller){
  const paths=new Set();for(const file of bundle.files){if(typeof file.path!=='string'||!/^(?:app\/[a-zA-Z0-9_./-]+|[a-zA-Z0-9_.-]+)$/.test(file.path)||file.path.split('/').some(p=>p==='..'||p==='.')||paths.has(file.path)||typeof file.body!=='string'||typeof file.type!=='string')throw Error('Die App-Dateien sind ungültig.');paths.add(file.path);}
  if(!paths.has('index.html')||!paths.has('app/main.js'))throw Error('Die App-Dateien sind unvollständig.');
  if(!privateEntry(atob(bundle.files.find(file=>file.path==='index.html').body)))throw Error('Die App-Dateien sind unvollständig.');
+ onProgress?.(70,100);
  await bounded(cache.delete(new URL('.complete',base)),STORAGE_WAIT,'Die App konnte auf diesem Gerät nicht gespeichert werden.');
   // Bound outstanding writes on memory-constrained devices while avoiding one disk round trip per file.
   for(let start=0;start<bundle.files.length;start+=6){
    check();
    const batch=bundle.files.slice(start,start+6);
    await Promise.all(batch.map(file=>{
-    const bytes=Uint8Array.from(atob(file.body),c=>c.charCodeAt(0));
+    const bytes=Uint8Array.fromBase64?Uint8Array.fromBase64(file.body):decodeBytes(file.body);
     return bounded(cache.put(new URL(file.path,base),new Response(bytes,{headers:{'Content-Type':file.type}})),STORAGE_WAIT,'Die App konnte auf diesem Gerät nicht vollständig gespeichert werden.');
    }));
    check();onProgress?.(70+29*(start+batch.length)/bundle.files.length,100);
@@ -270,21 +282,31 @@ async function writePackage(token,run,name,onProgress,controller){
  check();await bounded(cache.put(new URL('.complete',base),new Response(JSON.stringify({version:VERSION,files:[...paths]}),{headers:{'Content-Type':'application/json'}})),STORAGE_WAIT,'Die App konnte auf diesem Gerät nicht vollständig gespeichert werden.');
  onProgress?.(100,100);
 }
+function decodeBytes(body){
+ const binary=atob(body),bytes=new Uint8Array(binary.length);
+ for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+ return bytes;
+}
 async function installPackage(token,run,{background=false,onProgress}={}){
  const name='latinio-private-'+VERSION,controller=new AbortController();
- // Keep the longer allowance for a first install, which has no local fallback.
  const update=await bounded(findOffline(),STORAGE_WAIT,'Die gespeicherte App antwortet nicht.').catch(()=>false);
  const expired=Object.assign(Error('Das Update dauert zu lange. Die gespeicherte App bleibt verfügbar.'),{transient:true});
- let progress=0,early,hard,lockTimer;
+ let idle,hard,lockTimer,watchTransfer;
  const deadline=new Promise((_,reject)=>{
   if(!update)return;
   const stop=()=>{reject(expired);controller.abort(expired);};
-  early=setTimeout(()=>{if(progress<50)stop();},5000);
-  hard=setTimeout(stop,15000);
+  // Start the idle clock at fetch, not while another tab holds the install lock.
+  // Each chunk counts even when a proxy omitted the decoded package size.
+  watchTransfer=active=>{
+   clearTimeout(idle);
+   if(active && !controller.signal.aborted)idle=setTimeout(stop,15000);
+  };
+  // Leave time for the worker to verify and reply to clients waiting up to 120 s.
+  hard=setTimeout(stop,105000);
  });
  const write=()=>{
   clearTimeout(lockTimer);
-  return writePackage(token,run,name,(done,total)=>{progress=100*done/total;onProgress?.(done,total);},controller);
+  return writePackage(token,run,name,onProgress,controller,watchTransfer);
  };
  try{
   if(navigator.locks?.request && !update)lockTimer=setTimeout(()=>controller.abort(Error('Ein anderes Latinio-Fenster richtet die App gerade ein. Bitte erneut versuchen.')),20000);
@@ -293,7 +315,7 @@ async function installPackage(token,run,{background=false,onProgress}={}){
  }catch(error){
   if(update && error===expired && !background){guard(run);enterApp(true);return;}
   throw error;
- }finally{clearTimeout(early);clearTimeout(hard);clearTimeout(lockTimer);}
+ }finally{clearTimeout(idle);clearTimeout(hard);clearTimeout(lockTimer);}
  guard(run);
  if(!background){
   if(gateMeter){
